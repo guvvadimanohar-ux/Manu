@@ -211,7 +211,7 @@ export default function AskManu() {
               <div className="ask-manu-head-actions">
                 <a
                   className="ask-manu-resume"
-                  href="https://drive.google.com/file/d/1lFcgr73hYAHQd_kWnRaFxC2c7X1_TPtr/view?usp=sharing"
+                  href="https://drive.google.com/file/d/1H-gNOepb43hgYE6VDIolgjo4jz4iJWKx/view?usp=sharing"
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="View Resume (opens in a new tab)"
