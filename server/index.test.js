@@ -1,6 +1,6 @@
 import { describe, it, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { createApp } from './index.js'
+import { createApp } from './app.js'
 import { buildSystemPrompt, OUT_OF_SCOPE_REPLY } from './systemPrompt.js'
 
 async function startTestServer(options) {
