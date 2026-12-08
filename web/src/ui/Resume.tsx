@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { SOCIAL_ICONS } from './SocialIcons'
+import { SocialIcon } from './SocialIcons'
 import { FOCUS_POINTS } from '../data/focusPoints'
 
 const SOCIAL_LINKS = [
@@ -150,23 +150,19 @@ function Group({ group }: { group: ResumeGroup }) {
       )}
       {group.links && (
         <div className="tl-logos">
-          {group.links.map((l) => {
-            const Icon = SOCIAL_ICONS[l.id as keyof typeof SOCIAL_ICONS]
-            if (!Icon) return null
-            return (
-              <a
-                key={l.id}
-                className="tl-logo"
-                href={l.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={l.label}
-                title={l.label}
-              >
-                <Icon />
-              </a>
-            )
-          })}
+          {group.links.map((l) => (
+            <a
+              key={l.id}
+              className="tl-logo"
+              href={l.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={l.label}
+              title={l.label}
+            >
+              <SocialIcon id={l.id} />
+            </a>
+          ))}
         </div>
       )}
     </motion.div>

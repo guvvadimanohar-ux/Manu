@@ -16,32 +16,69 @@
     "SQL",
     "HTML/CSS",
     "Node.js",
+    "FastAPI",
     "REST APIs",
     "LLM API integration",
+    "Generative AI",
+    "LLMs",
+    "RAG",
+    "Prompt engineering",
+    "AI Agents",
+    "LangGraph",
+    "MCP",
+    "Pydantic",
+    "Numpy",
     "MySQL",
     "SQLite",
     "MongoDB",
     "Qdrant",
     "Git",
+    "GitHub",
+    "Linux",
     "Power BI",
     "Tableau",
-    "RAG",
-    "Prompt engineering"
+    "Excel",
+    "OOP",
+    "DBMS"
   ],
   "projects": [
     {
+      "name": "Hisab AI",
+      "period": "Sep – Oct 2026",
+      "description": "AI-powered financial management app for small retail and kirana shops using Python, Node.js, SQLite, and AI chatbot/voice assistant integration.",
+      "github": "https://github.com/guvvadimanohar-ux/hisab",
+      "liveDemo": "https://hisab-2rmh.onrender.com"
+    },
+    {
       "name": "Smart Campus Buddy",
       "period": "Dec 2025 – May 2026",
-      "description": "Centralized campus platform built with Node.js, Express, and MongoDB.",
+      "description": "Centralized campus management platform built with HTML, Node.js, Express.js, and MongoDB.",
       "github": "https://github.com/guvvadimanohar-ux/smart-campus-buddy",
       "liveDemo": "https://smartcampus-buddy.vercel.app/"
     },
     {
-      "name": "Hisab AI",
-      "period": "Sep – Oct 2026",
-      "description": "AI-powered finance app for kirana (small retail) shops.",
-      "github": "https://github.com/guvvadimanohar-ux/hisab",
-      "liveDemo": "https://hisab-2rmh.onrender.com"
+      "name": "CodeImpact AI",
+      "period": "Impact Analyzer",
+      "description": "Python dependency and change-impact analyzer using FastAPI, Python AST, React, TypeScript, Cytoscape.js, SQLite, and Groq.",
+      "github": "https://github.com/guvvadimanohar-ux/CodeImpact-AI"
+    },
+    {
+      "name": "AI Engineering Lab (guvv-ai-eng)",
+      "period": "7-Week Lab",
+      "description": "Multi-week hands-on AI engineering lab covering LLM fundamentals, RAG evaluation, LangGraph multi-agent workflows, and custom MCP tooling in Python.",
+      "github": "https://github.com/guvvadimanohar-ux/guvv-ai-eng"
+    },
+    {
+      "name": "Smart Delivery Analytics (SDA)",
+      "period": "SQL & BI",
+      "description": "End-to-end SQL and Excel analytics project covering ER schema design, EDA, data cleaning, stored procedures, and dashboard reporting.",
+      "github": "https://github.com/guvvadimanohar-ux/SDA"
+    },
+    {
+      "name": "Banking Management System",
+      "period": "Database & SQL",
+      "description": "Relational SQL database and reporting project with ER modeling, schema scripts, role-based access queries, and Excel analysis.",
+      "github": "https://github.com/guvvadimanohar-ux/BankingManagmentSystem"
     }
   ],
   "internship": {

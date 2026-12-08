@@ -75,11 +75,13 @@ export function createApp({
 
     // Sanitize and keep only the last MAX_HISTORY_MESSAGES user/assistant turns
     const sanitized = []
+    let latestRawUserLength = 0
     for (const msg of body.messages) {
       if (!msg || (msg.role !== 'user' && msg.role !== 'assistant')) continue
       if (typeof msg.content !== 'string') continue
       const text = msg.content.trim()
       if (!text) continue
+      if (msg.role === 'user') latestRawUserLength = text.length
       sanitized.push({
         role: msg.role,
         content: text.slice(0, MAX_INPUT_CHARS),
@@ -91,8 +93,7 @@ export function createApp({
       return
     }
 
-    const latestRaw = body.messages[body.messages.length - 1]?.content
-    if (typeof latestRaw === 'string' && latestRaw.trim().length > MAX_INPUT_CHARS) {
+    if (latestRawUserLength > MAX_INPUT_CHARS) {
       res.status(400).json({
         error: `Message is too long. Please keep questions under ${MAX_INPUT_CHARS} characters.`,
       })

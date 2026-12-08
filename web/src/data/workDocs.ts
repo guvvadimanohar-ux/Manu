@@ -23,8 +23,8 @@ export interface WorkDoc {
   body: string
 }
 
-// 构建期把全部 md 作为原始字符串内联进来
-const files = import.meta.glob('../content/works/*.md', {
+// 构建期把全部 md 作为原始字符串内联进来（排除模板 example.md）
+const files = import.meta.glob(['../content/works/*.md', '!../content/works/example.md'], {
   query: '?raw',
   import: 'default',
   eager: true,

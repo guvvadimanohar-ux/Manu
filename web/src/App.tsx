@@ -1,4 +1,4 @@
-import { Suspense, useRef } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { motion, useScroll, useTransform, type MotionValue } from 'framer-motion'
 import * as THREE from 'three'
@@ -8,18 +8,6 @@ import Resume from './ui/Resume'
 import Works from './ui/Works'
 import LoadingScreen from './ui/LoadingScreen'
 import AskManu from './ui/AskManu'
-import { useStore } from './store'
-
-function Backdrop() {
-  // 点击空白处收起详情
-  const setActive = useStore((s) => s.setActive)
-  return (
-    <mesh position={[0, 0, -40]} onClick={() => setActive(null)}>
-      <planeGeometry args={[600, 300]} />
-      <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-    </mesh>
-  )
-}
 
 const COPY = {
   title: 'About Manohar',
@@ -86,15 +74,17 @@ export default function App() {
     [0, 1],
     ['rgba(8, 11, 18, 0)', 'rgba(8, 11, 18, 0.41)'] // 压暗减半（原 0.82）
   )
-  const fogBlur = useTransform(worksProgress, [0, 1], ['blur(0px)', 'blur(10px)'])
   // 滚动渐暗：离开首屏后压暗 3D 场景，保证履历文字可读
   const scrimOpacity = useTransform(scrollY, [0, 520], [0, 0.4])
   // 首屏滚动提示随之淡出
   const cueOpacity = useTransform(scrollY, [0, 160], [1, 0])
-  // 首屏底部渐变底色：开始滑动后淡出
-  const heroGradientOpacity = useTransform(scrollY, [0, 240], [1, 0])
   // 磨砂右轨：进入履历区后淡入（首屏不磨砂）
-  const vh = typeof window !== 'undefined' ? window.innerHeight : 800
+  const [vh, setVh] = useState(() => (typeof window !== 'undefined' ? window.innerHeight : 800))
+  useEffect(() => {
+    const onResize = () => setVh(window.innerHeight)
+    window.addEventListener('resize', onResize, { passive: true })
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
   const railOpacity = useTransform(scrollY, [vh * 0.5, vh * 1.1], [0, 1])
   // 首屏装饰画框/角标：滚动后淡出
   const heroChromeOpacity = useTransform(scrollY, [0, 280], [1, 0])
@@ -114,7 +104,6 @@ export default function App() {
         >
           <color attach="background" args={['#0a0e16']} />
           <Suspense fallback={null}>
-            <Backdrop />
             <Scene />
           </Suspense>
         </Canvas>

@@ -9,24 +9,44 @@ import { getWorkDoc } from '../data/workDocs'
 const EASE = [0.22, 1, 0.36, 1]
 
 // 极简清单的一行：作品名靠左、数据(播放量/标签)靠右、发丝线分隔；整行可点开全屏详情
-function WorkLine({ item, onOpen }: { item: WorkListItem; onOpen: (item: WorkListItem) => void }) {
+function WorkLine({
+  item,
+  onOpen,
+}: {
+  item: WorkListItem
+  onOpen: (item: WorkListItem, trigger: HTMLElement | null) => void
+}) {
   const hasMeta = item.meta || (item.tags && item.tags.length)
+  const isInteractive = Boolean(item.slug || item.link)
+  const content = (
+    <>
+      <span className="wk-line-name">{item.name}</span>
+      {hasMeta && (
+        <span className="wk-line-meta">
+          {item.meta && <span className="wk-line-num">{item.meta}</span>}
+          {item.tags &&
+            item.tags.map((t, i) => (
+              <span key={i} className="wk-line-tag">
+                {t}
+              </span>
+            ))}
+        </span>
+      )}
+    </>
+  )
   return (
     <li className="wk-line">
-      <button className="wk-line-btn" onClick={() => onOpen(item)}>
-        <span className="wk-line-name">{item.name}</span>
-        {hasMeta && (
-          <span className="wk-line-meta">
-            {item.meta && <span className="wk-line-num">{item.meta}</span>}
-            {item.tags &&
-              item.tags.map((t, i) => (
-                <span key={i} className="wk-line-tag">
-                  {t}
-                </span>
-              ))}
-          </span>
-        )}
-      </button>
+      {isInteractive ? (
+        <button
+          type="button"
+          className="wk-line-btn"
+          onClick={(e) => onOpen(item, e.currentTarget)}
+        >
+          {content}
+        </button>
+      ) : (
+        <div className="wk-line-btn is-static">{content}</div>
+      )}
     </li>
   )
 }
@@ -39,7 +59,7 @@ function SectionCard({
 }: {
   section: WorkSection
   data: WorksData
-  onOpen: (item: WorkListItem) => void
+  onOpen: (item: WorkListItem, trigger: HTMLElement | null) => void
 }) {
   const [coverError, setCoverError] = useState(false)
   const cover = SECTION_COVERS[section.id]
@@ -72,7 +92,7 @@ function SectionWorks({
 }: {
   section: WorkSection
   data: WorksData
-  onOpen: (item: WorkListItem) => void
+  onOpen: (item: WorkListItem, trigger: HTMLElement | null) => void
 }) {
   return (
     <div className="wk-card-body">
@@ -123,6 +143,10 @@ function WorkDetail({
   onClose: () => void
 }) {
   const [bannerError, setBannerError] = useState(false)
+  const closeBtnRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    closeBtnRef.current?.focus()
+  }, [])
   const doc = getWorkDoc(item.slug)
   const title = (doc && doc.title) || item.name
   const rawBanner = doc && doc.banner
@@ -149,12 +173,21 @@ function WorkDetail({
       />
       <motion.div
         className="wk-detail"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="wk-detail-title"
         initial={{ opacity: 0, scale: 0.985, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.99, y: 6 }}
         transition={{ duration: 0.42, ease: EASE }}
       >
-        <button className="wk-detail-close" onClick={onClose} aria-label={data.closeLabel}>
+        <button
+          ref={closeBtnRef}
+          type="button"
+          className="wk-detail-close"
+          onClick={onClose}
+          aria-label={data.closeLabel}
+        >
           ✕
         </button>
 
@@ -170,7 +203,9 @@ function WorkDetail({
 
         <article className="wk-detail-article">
           <header className="wk-detail-head">
-            <h3 className="wk-detail-title">{title}</h3>
+            <h3 id="wk-detail-title" className="wk-detail-title">
+              {title}
+            </h3>
             {sub && <div className="wk-detail-sub">{sub}</div>}
             {tags && tags.length > 0 && (
               <div className="wk-detail-tags">
@@ -224,6 +259,19 @@ export default function Works({ innerRef }: { innerRef: Ref<HTMLElement> }) {
   const count = sections.length
 
   const [active, setActive] = useState<WorkListItem | null>(null) // 当前打开详情的作品 item
+  const lastTriggerRef = useRef<HTMLElement | null>(null)
+
+  const openDetail = (item: WorkListItem, trigger: HTMLElement | null) => {
+    lastTriggerRef.current = trigger
+    setActive(item)
+  }
+
+  const closeDetail = () => {
+    setActive(null)
+    requestAnimationFrame(() => {
+      lastTriggerRef.current?.focus()
+    })
+  }
 
   // 竖滚 pin 转横移：测量整排卡片的实际可横移距离（px），竖滚进度 → 横移
   const galleryRef = useRef<HTMLDivElement>(null)
@@ -257,7 +305,9 @@ export default function Works({ innerRef }: { innerRef: Ref<HTMLElement> }) {
   // 详情打开时锁滚动 + ESC 关闭
   useEffect(() => {
     if (!active) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setActive(null)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeDetail()
+    }
     window.addEventListener('keydown', onKey)
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -279,7 +329,7 @@ export default function Works({ innerRef }: { innerRef: Ref<HTMLElement> }) {
 
           <motion.div className="wk-track" ref={trackRef} style={{ x }}>
             {sections.map((s) => (
-              <SectionCard key={s.id} section={s} data={data} onOpen={setActive} />
+              <SectionCard key={s.id} section={s} data={data} onOpen={openDetail} />
             ))}
           </motion.div>
 
@@ -298,7 +348,7 @@ export default function Works({ innerRef }: { innerRef: Ref<HTMLElement> }) {
             key={active.slug || active.name}
             item={active}
             data={data}
-            onClose={() => setActive(null)}
+            onClose={closeDetail}
           />
         )}
       </AnimatePresence>

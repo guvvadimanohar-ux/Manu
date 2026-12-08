@@ -1,5 +1,5 @@
 {
-  "name": "sen-3d-resume",
+  "name": "manu-3d-portfolio",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -15,15 +15,12 @@
     "@react-three/fiber": "^8.17.10",
     "@react-three/postprocessing": "^2.16.3",
     "framer-motion": "^11.18.2",
-    "npm": "^12.2.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-markdown": "^10.1.0",
     "rehype-raw": "^7.0.0",
     "remark-gfm": "^4.0.1",
-    "run": "^2.1.14",
-    "three": "^0.169.0",
-    "zustand": "^4.5.5"
+    "three": "^0.169.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

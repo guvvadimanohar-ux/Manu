@@ -567,10 +567,57 @@ function Man2({
         window.innerWidth <= 640)
   )
 
-  // 履历锚点 DOM 元素（决定当前播放到第几段）
-  const anchorEls = useRef<any>(null)
-  // 作品区画廊 DOM 元素（决定作品入场 / 横移阶段的帧）
-  const galleryEl = useRef<any>(null)
+  // 履历锚点与作品画廊几何信息缓存（在 resize / layout 变化时更新，避免 useFrame 每帧触发同步布局读取）
+  const layoutCache = useRef<{
+    anchorTops: number[]
+    galleryDocTop: number
+    galleryHeight: number
+    hasGallery: boolean
+    vw: number
+    vh: number
+  }>({
+    anchorTops: [],
+    galleryDocTop: 0,
+    galleryHeight: 0,
+    hasGallery: false,
+    vw: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    vh: typeof window !== 'undefined' ? window.innerHeight : 800,
+  })
+
+  useEffect(() => {
+    const measureLayout = () => {
+      const sy = window.scrollY
+      const els = POINTS.map((n) => document.querySelector(`[data-point="${n}"]`))
+      const anchorTops =
+        els.length === M && els.every(Boolean)
+          ? els.map((el) => (el as HTMLElement).getBoundingClientRect().top + sy)
+          : []
+      const gallery = document.querySelector('.wk-gallery') as HTMLElement | null
+      layoutCache.current = {
+        anchorTops,
+        galleryDocTop: gallery ? gallery.getBoundingClientRect().top + sy : 0,
+        galleryHeight: gallery ? gallery.offsetHeight : 0,
+        hasGallery: Boolean(gallery),
+        vw: window.innerWidth,
+        vh: window.innerHeight,
+      }
+      isMobile.current =
+        window.matchMedia?.('(pointer: coarse)').matches === true || window.innerWidth <= 640
+    }
+
+    measureLayout()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measureLayout) : null
+    ro?.observe(document.body)
+    const gallery = document.querySelector('.wk-gallery')
+    if (gallery) ro?.observe(gallery)
+    window.addEventListener('resize', measureLayout, { passive: true })
+    document.fonts?.ready?.then(measureLayout).catch(() => {})
+
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', measureLayout)
+    }
+  }, [])
 
   // Pre-allocated animation state & scratch math objects (zero allocations in useFrame)
   const frameSmooth = useRef(0)
@@ -626,10 +673,11 @@ function Man2({
 
     // 1) 由履历锚点（文档坐标）算连续索引 s：
     //    顶部 s≈-1，sysu 居中 s=0，hotsar=1 … zooop=4
-    if (!anchorEls.current) {
-      anchorEls.current = POINTS.map((n) => document.querySelector(`[data-point="${n}"]`))
-    }
-    const els = anchorEls.current
+    const lc = layoutCache.current
+    const scrollY = window.scrollY
+    const ih = lc.vh
+    const iw = lc.vw
+    const tops = lc.anchorTops
     // 节点停顿：对每段滚动做停顿重映射——靠近某节点的一段滚动里 s 保持不变（停顿），
     // 段中部快速过渡到下一节点。只改"滚动→s"的节奏，glb 动画仍是 s 的线性函数。
     const d = THREE.MathUtils.clamp(cam.dwell, 0, 0.49)
@@ -640,14 +688,13 @@ function Man2({
       return THREE.MathUtils.smoothstep((t - d) / (1 - 2 * d), 0, 1)
     }
     let sTarget = THREE.MathUtils.clamp(frameSmooth.current / FRAMES_PER_NODE - 1, -1, M - 1)
-    if (els && els.length === M && els.every(Boolean)) {
+    if (tops.length === M) {
       // 参考线在视口 NODE_LINE 高度；锚点用条目顶部（文字位置，不含底部大 padding）
-      const refLine = window.scrollY + window.innerHeight * NODE_LINE
-      const tops = els.map((el: any) => el.getBoundingClientRect().top + window.scrollY)
+      const refLine = scrollY + ih * NODE_LINE
       if (refLine <= tops[0]) {
         // 顶部 → sysu 的渐入段：scrollY=0 时 s=-1（第 0 帧），sysu 到达参考线时 s=0
-        const heroScroll = Math.max(1, tops[0] - window.innerHeight * NODE_LINE)
-        sTarget = -1 + dwell(THREE.MathUtils.clamp(window.scrollY / heroScroll, 0, 1))
+        const heroScroll = Math.max(1, tops[0] - ih * NODE_LINE)
+        sTarget = -1 + dwell(THREE.MathUtils.clamp(scrollY / heroScroll, 0, 1))
       } else if (refLine >= tops[M - 1]) {
         sTarget = M - 1
       } else {
@@ -665,11 +712,9 @@ function Man2({
     //    履历区 0–RESUME_FRAMES（节点 i→(i+1)·50）；作品区 = 入场（屏幕滑入）+ 首板块横移，直到末帧
     let frameTarget = THREE.MathUtils.clamp((sTarget + 1) * FRAMES_PER_NODE, 0, RESUME_FRAMES)
     let inWorks = false
-    if (!galleryEl.current) galleryEl.current = document.querySelector('.wk-gallery')
-    if (galleryEl.current) {
-      const ih = window.innerHeight
-      const rectTop = galleryEl.current.getBoundingClientRect().top
-      const range = Math.max(0, galleryEl.current.offsetHeight - ih)
+    if (lc.hasGallery) {
+      const rectTop = lc.galleryDocTop - scrollY
+      const range = Math.max(0, lc.galleryHeight - ih)
       if (rectTop < ih) {
         inWorks = true
         // 入场段结束帧（作品屏幕完全覆盖时）：履历末尾 + 入场帧数，钳到总帧
@@ -682,7 +727,7 @@ function Man2({
           // 已钉住，首板块水平移入（前一整屏 100vw 横移）：入场结束 → 末帧，之后定格末帧
           // 竖滚与横移 1:1（px）；横移 100vw = innerWidth px
           const scrolled = THREE.MathUtils.clamp(-rectTop, 0, range)
-          const pB = THREE.MathUtils.clamp(scrolled / window.innerWidth, 0, 1)
+          const pB = THREE.MathUtils.clamp(scrolled / Math.max(1, iw), 0, 1)
           frameTarget = entranceEnd + (totalFrames - entranceEnd) * pB
         }
       }

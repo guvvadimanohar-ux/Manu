@@ -32,6 +32,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build # tsc -b && vite build → web/dist
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist # 相对仓库根（uses 步骤不受 working-directory 影响）
