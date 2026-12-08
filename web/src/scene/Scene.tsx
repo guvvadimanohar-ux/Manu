@@ -6,7 +6,9 @@ import * as THREE from 'three'
 import Env from './Env'
 import { FOCUS_POINTS, FRAMES_PER_NODE } from '../data/focusPoints'
 
+useGLTF.setDecoderPath(`${import.meta.env.BASE_URL}draco/`)
 useGLTF.preload(`${import.meta.env.BASE_URL}models/me.glb`)
+useGLTF.preload(`${import.meta.env.BASE_URL}models/figure.glb`)
 
 // 聚焦锚点（glb 内 focus-* 空对象），顺序对应履历节点；名单是唯一真源，见 data/focusPoints.ts
 const POINTS = FOCUS_POINTS as readonly string[]
@@ -104,6 +106,195 @@ function Lights() {
   )
 }
 
+// ── Tunable Eye, Head, Blink & Saccade Constants ────────────────────────────
+const EYE_CFG = {
+  enabled: true,
+  maxYaw: 27, // deg horizontal clamp per eye (±25–30° keeps iris inside eyelids)
+  maxPitch: 17, // deg vertical clamp per eye (±15–20°)
+  eyeSpeed: 15, // exponential damping k for eyes (12–18 fast)
+  headSpeed: 5, // exponential damping k for head follow (4–6 slower)
+  headShare: 0.35, // head takes ~35% of gaze; eyes lead with remaining ~65%
+  headMaxYaw: 11, // deg max bust/head yaw
+  headMaxPitch: 6.5, // deg max bust/head pitch
+  targetDepth: 7.8, // shared 3D gaze target distance in world space (near screen distance for ~2° resting vergence)
+  targetRangeX: 5.7, // world-space horizontal span at targetDepth
+  targetRangeY: 3.0, // world-space vertical span at targetDepth
+  deadZone: 0.012, // soft pointer NDC dead zone to prevent micro-jitter
+  saccadeAmount: 0.9, // deg micro-saccade amplitude (0.5–1.5°)
+  saccadeMinInterval: 0.5, // s min interval between saccades
+  saccadeMaxInterval: 2.0, // s max interval between saccades
+  blinkMinInterval: 2.2, // s min interval between random blinks (2–6 s)
+  blinkMaxInterval: 5.8, // s max interval between random blinks
+  blinkDuration: 0.145, // s per blink (120–180 ms)
+  doubleBlinkChance: 0.18, // probability of an occasional double-blink
+  jumpBlinkDeg: 14, // deg sudden gaze jump threshold to trigger a brief blink
+  jumpBlinkCooldown: 0.9, // s cooldown between gaze-jump blinks
+  idleTimeout: 3.0, // s stillness / pointer-leave before easing to center + wander
+  idleWanderDeg: 3.5, // deg gentle idle wandering amplitude
+  lidPitchFollow: 1.0, // upper eyelid vertical-gaze follow strength
+} as const
+
+// Anatomical eyeball pivots in figure.glb local space (eyeball radius ≈ 0.050 behind cornea surface)
+const FIGURE_EYEBALL_RADIUS = 0.05
+const FIGURE_EYE_PIVOTS = [
+  new THREE.Vector3(-0.1358, 0.2995, 0.3212 - FIGURE_EYEBALL_RADIUS),
+  new THREE.Vector3(0.1287, 0.2995, 0.3214 - FIGURE_EYEBALL_RADIUS),
+]
+const FIGURE_HEAD_PIVOT = new THREE.Vector3(0, 0.2, 0)
+const FIGURE_FACE_CENTER = new THREE.Vector3(-0.0035, 0.2995, 0.3213)
+
+interface EyeShaderUniforms {
+  uEyeDirL: { value: THREE.Vector3 }
+  uEyeDirR: { value: THREE.Vector3 }
+  uBlink: { value: number }
+  uLidPitch: { value: number }
+  uPupilScale: { value: number }
+}
+
+/**
+ * Patches figure.glb's standard material so both eyes rotate in true 3D around
+ * their eyeball pivots toward uEyeDirL / uEyeDirR, with blinking & lid follow.
+ */
+function applyFigureEyeShader(mat: THREE.Material, uniforms: EyeShaderUniforms) {
+  mat.customProgramCacheKey = () => 'figure-eye-gaze-v2'
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uEyeDirL = uniforms.uEyeDirL
+    shader.uniforms.uEyeDirR = uniforms.uEyeDirR
+    shader.uniforms.uBlink = uniforms.uBlink
+    shader.uniforms.uLidPitch = uniforms.uLidPitch
+    shader.uniforms.uPupilScale = uniforms.uPupilScale
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFigureObjPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFigureObjPos = position;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vFigureObjPos;
+uniform vec3 uEyeDirL;
+uniform vec3 uEyeDirR;
+uniform float uBlink;
+uniform float uLidPitch;
+uniform float uPupilScale;
+
+vec3 renderFigureEye(
+  vec3 pos,
+  vec3 eyeSurf,
+  vec3 eyePivot,
+  float sx,
+  vec3 gazeDir,
+  vec3 baseLin
+) {
+  vec2 d = pos.xy - eyeSurf.xy;
+  float u = d.x / 0.044;
+  if (abs(u) >= 1.05) return baseLin;
+
+  float tilt = 0.0018 * sx * u;
+  float au = max(abs(u), 1e-4);
+  float yTopOpen = 0.0175 * (1.0 - pow(au, 2.1)) + tilt;
+  float yBotOpen = -0.0225 * (1.0 - pow(au, 2.4));
+
+  float openMask = smoothstep(-0.0010, 0.0020, min(yTopOpen - d.y, d.y - yBotOpen));
+  if (openMask <= 0.001) return baseLin;
+
+  // Protect surrounding warm skin & lower-eyelid rim using approximate sRGB warmth
+  vec3 srgb = pow(max(baseLin, vec3(0.0)), vec3(1.0 / 2.2));
+  float skinWarmth = smoothstep(0.15, 0.205, srgb.r - srgb.b) * smoothstep(0.41, 0.53, srgb.r);
+  openMask *= (1.0 - skinWarmth);
+  if (openMask <= 0.001) return baseLin;
+
+  // Eyelids follow vertical gaze slightly + close naturally during blink (~82% upper, ~18% lower)
+  float lidOffset = uLidPitch < 0.0 ? uLidPitch * 0.0040 : uLidPitch * 0.0018;
+  float yTopGaze = yTopOpen + lidOffset;
+  float yMeet = mix(yBotOpen, yTopGaze, 0.16);
+  float yTopCur = mix(yTopGaze, yMeet, uBlink);
+  float yBotCur = mix(yBotOpen, yMeet, uBlink);
+
+  float dTop = yTopCur - d.y;
+  float dBot = d.y - yBotCur;
+  float aperture = smoothstep(-0.0008, 0.0018, min(dTop, dBot));
+
+  // Eyelid skin tone + subtle upper lash-line crease for closed/blinking state
+  float lidShade = 0.86 + 0.14 * (1.0 - abs(u) * 0.5);
+  vec3 lidLin = vec3(0.32, 0.135, 0.065) * lidShade;
+  float lashDist = (d.y - yTopCur) / 0.0018;
+  float lash = exp(-lashDist * lashDist) * 0.72;
+  lidLin *= (1.0 - lash);
+
+  // Spherical ray from eyeball pivot -> true 3D gaze projection & foreshortening
+  vec3 pDir = normalize(pos - eyePivot);
+  vec3 fwd = normalize(gazeDir);
+  vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), fwd));
+  vec3 up = cross(fwd, right);
+  float gx = dot(pDir, right);
+  float gy = dot(pDir, up);
+  float gz = dot(pDir, fwd);
+
+  float lidAo = 0.65 + 0.35 * smoothstep(0.0, 0.008, dTop);
+  float botAo = 0.85 + 0.15 * smoothstep(0.0, 0.005, dBot);
+  float cornerAo = 0.84 + 0.16 * (1.0 - u * u);
+  vec3 scleraLin = vec3(0.632, 0.482, 0.415) * (lidAo * botAo * cornerAo);
+
+  float sinTheta = gz > 0.0 ? length(vec2(gx, gy)) : 1.0;
+  float irisMask = 1.0 - smoothstep(0.39, 0.45, sinTheta);
+  float limbal = smoothstep(0.32, 0.41, sinTheta);
+  float irAo = 0.72 + 0.28 * smoothstep(0.0, 0.007, dTop);
+  vec3 irisLin = mix(vec3(0.053, 0.024, 0.010), vec3(0.008, 0.003, 0.001), limbal) * irAo;
+
+  float pScale = clamp(uPupilScale, 0.88, 1.12);
+  float pupilMask = 1.0 - smoothstep(0.155 * pScale, 0.195 * pScale, sinTheta);
+  vec3 colLin = mix(irisLin, vec3(0.003, 0.0015, 0.001), pupilMask);
+
+  // Specular cornea catchlight shifts subtly with 3D surface orientation
+  float specD = length(vec2(gx + 0.10, gy - 0.11));
+  float spec = (1.0 - smoothstep(0.025, 0.068, specD)) * 0.50;
+  colLin += vec3(0.45, 0.42, 0.40) * spec;
+
+  vec3 eyeLin = mix(scleraLin, colLin, irisMask);
+  vec3 finalEye = mix(lidLin, eyeLin, aperture);
+  return mix(baseLin, finalEye, openMask);
+}`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+if (vFigureObjPos.z > 0.24 && vFigureObjPos.y > 0.26 && vFigureObjPos.y < 0.34 && abs(vFigureObjPos.x) < 0.22) {
+  diffuseColor.rgb = renderFigureEye(
+    vFigureObjPos,
+    vec3(-0.1358, 0.2995, 0.3212),
+    vec3(-0.1358, 0.2995, 0.2712),
+    -1.0,
+    uEyeDirL,
+    diffuseColor.rgb
+  );
+  diffuseColor.rgb = renderFigureEye(
+    vFigureObjPos,
+    vec3(0.1287, 0.2995, 0.3214),
+    vec3(0.1287, 0.2995, 0.2714),
+    1.0,
+    uEyeDirR,
+    diffuseColor.rgb
+  );
+}`
+      )
+  }
+  mat.needsUpdate = true
+}
+
+// Compute natural blink curve [0..1] over normalized blink progress t in [0..1]
+function evalBlinkCurve(t: number): number {
+  if (t <= 0 || t >= 1) return 0
+  if (t < 0.38) {
+    // Fast natural eyelid close
+    const k = t / 0.38
+    return k * k * (3 - 2 * k)
+  }
+  if (t < 0.48) return 1
+  // Slightly softer eyelid reopen
+  const k = 1 - (t - 0.48) / 0.52
+  return k * k * (3 - 2 * k)
+}
+
 // me.glb：模型 + glb 自带相机动画（滚动分 5 段擦除）+ 自动对焦 + 眼睛跟随
 function Man2({
   focusRef,
@@ -127,47 +318,92 @@ function Man2({
   const cam = {
     damping: 0.1,
     dwell: 0.35,
-    parallax: 4,
+    parallax: 3,
     parallaxEase: 0.1,
     mobilePullback: 1.2,
     mobileTimelineShift: 0.12,
   }
 
-  const eye = {
-    enabled: true,
-    gain: 3,
-    maxYaw: 15,
-    maxPitch: 8,
-    invertX: false,
-    invertY: false,
-    smooth: 0.44,
-    crossEye: 45,
-    crossRadius: 0.25,
-  }
-
   const get = useThree((s) => s.get)
   const { scene, animations } = useGLTF(`${import.meta.env.BASE_URL}models/me.glb`)
+  const { scene: figureScene } = useGLTF(`${import.meta.env.BASE_URL}models/figure.glb`)
+  const eyeShaderUniforms = useMemo<EyeShaderUniforms>(
+    () => ({
+      uEyeDirL: { value: new THREE.Vector3(0, 0, 1) },
+      uEyeDirR: { value: new THREE.Vector3(0, 0, 1) },
+      uBlink: { value: 0 },
+      uLidPitch: { value: 0 },
+      uPupilScale: { value: 1 },
+    }),
+    []
+  )
 
-  // 克隆模型；收集眼睛对象、聚焦锚点对象、glb 自带相机、各锚点景深开关
-  const { model, eyes, points, startPoint, glbCam, focusNode, dof } = useMemo(() => {
-    const clone = scene.clone(true)
-    const eyes: any[] = []
-    const pmap: Record<string, any> = {}
-    let startPoint: any = null
-    let glbCam: any = null
-    let focusNode: any = null
-    clone.traverse((o: any) => {
-      if (o.isMesh) {
-        o.castShadow = true
-        o.receiveShadow = true
-      }
-      if (o.isCamera) glbCam = o
-      // 首页锚点：兼容旧名 focus-start 与 intro3d 统一命名 focus-0
-      if (o.name === 'focus-start' || o.name === 'focus-0') startPoint = o
-      if (o.name === 'focus-works') focusNode = o
-      if (POINTS.includes(o.name)) pmap[o.name] = o
-      if (/eye/i.test(o.name)) {
-        // 平滑着色：重算平滑顶点法线 + 关闭 flatShading
+  // 克隆模型；保留 me.glb 相机/锚点/动画，用 figure.glb 替换人物网格并挂载 headPivot
+  const { model, eyes, headPivot, headRestPos, figureNode, points, startPoint, glbCam, focusNode, dof } =
+    useMemo(() => {
+      const clone = scene.clone(true)
+      const figureClone = figureScene.clone(true)
+      const eyes: any[] = []
+      const pmap: Record<string, any> = {}
+      let startPoint: any = null
+      let glbCam: any = null
+      let focusNode: any = null
+      let manNode: any = null
+      clone.traverse((o: any) => {
+        if (o.isCamera) glbCam = o
+        // 首页锚点：兼容旧名 focus-start 与 intro3d 统一命名 focus-0
+        if (o.name === 'focus-start' || o.name === 'focus-0') startPoint = o
+        if (o.name === 'focus-works') focusNode = o
+        if (POINTS.includes(o.name)) pmap[o.name] = o
+        if (o.name === 'man') {
+          manNode = o
+          // 保留 man 节点作为动画与锚点父级，清空原人物几何体
+          if (o.isMesh) {
+            o.geometry = new THREE.BufferGeometry()
+            o.castShadow = false
+            o.receiveShadow = false
+          }
+        } else if (/^sticker/i.test(o.name) || /eye/i.test(o.name)) {
+          // 隐藏旧人物附属贴纸与眼球
+          o.visible = false
+        } else if (o.isMesh) {
+          o.castShadow = true
+          o.receiveShadow = true
+        }
+      })
+
+      // Pivot the figure around neck/upper-chest height so head-follow tilts naturally
+      const headPivotGroup = new THREE.Group()
+      headPivotGroup.name = 'figureHeadPivot'
+      headPivotGroup.position.copy(FIGURE_HEAD_PIVOT)
+      figureClone.position.copy(FIGURE_HEAD_PIVOT).negate()
+
+      const eyeMeshes: any[] = []
+      figureClone.traverse((o: any) => {
+        if (o.isMesh) {
+          o.castShadow = true
+          o.receiveShadow = true
+          if (o.material) {
+            if (Array.isArray(o.material)) {
+              o.material = o.material.map((m: THREE.Material) => {
+                const clonedMat = m.clone()
+                applyFigureEyeShader(clonedMat, eyeShaderUniforms)
+                return clonedMat
+              })
+            } else {
+              const clonedMat = o.material.clone()
+              applyFigureEyeShader(clonedMat, eyeShaderUniforms)
+              o.material = clonedMat
+            }
+          }
+        }
+        if (/eye/i.test(o.name)) {
+          eyeMeshes.push(o)
+        }
+      })
+
+      // Ensure legacy separate eye meshes rotate around their own geometry center
+      for (const o of eyeMeshes) {
         if (o.isMesh) {
           o.geometry.computeVertexNormals()
           const mats = Array.isArray(o.material) ? o.material : [o.material]
@@ -175,51 +411,60 @@ function Man2({
             m.flatShading = false
             m.needsUpdate = true
           })
+          o.geometry.computeBoundingBox()
+          const bb = o.geometry.boundingBox
+          if (bb && o.parent) {
+            const center = new THREE.Vector3()
+            bb.getCenter(center)
+            if (center.lengthSq() > 1e-6) {
+              const pivot = new THREE.Group()
+              pivot.position.copy(o.position).add(center)
+              o.position.copy(center).negate()
+              o.parent.add(pivot)
+              pivot.add(o)
+              eyes.push({ obj: pivot, base: pivot.quaternion.clone() })
+              continue
+            }
+          }
         }
-        eyes.push({ obj: o, base: o.quaternion.clone(), x: o.position.x })
+        eyes.push({ obj: o, base: o.quaternion.clone() })
       }
-    })
-    // 按本地 x 定左右：最左眼 sx=-1、最右眼 sx=+1，用于斗鸡眼内转方向
-    if (eyes.length > 1) {
-      const xs = eyes.map((e) => e.x)
-      const min = Math.min(...xs)
-      const max = Math.max(...xs)
-      const mid = (min + max) / 2
-      eyes.forEach((e) => {
-        e.sx = e.x < mid ? -1 : 1
-      })
-    } else {
-      eyes.forEach((e) => (e.sx = 0))
-    }
-    const pts = POINTS.map((n) => pmap[n] || null)
-    // 作品区锚点：优先 focus-works（旧 glb）；缺省（intro3d 统一命名不导）则复用末时间轴节点 focus-M。
-    const works = focusNode || pts[pts.length - 1] || null
-    // 首页锚点：focus-start / focus-0；都没有则回退首个时间轴节点。
-    const start = startPoint || pts[0] || null
-    // 逐锚点景深参数（intro3d 导出写入 userData/extras）：dofBokeh 虚化强度、dofFocusRange 清晰范围、
-    // dofEnabled 开关（关→有效 bokeh 记 0）。has=false（老 glb 无这些字段）→ Post2 走原全局帧混合，行为不变。
-    const ud = (o: any): any => o?.userData ?? {}
-    const hasDofParams = [...pts, start, works].some((o) => ud(o).dofBokeh !== undefined)
-    const effBokeh = (o: any): number => (ud(o).dofEnabled === false ? 0 : (ud(o).dofBokeh ?? 0))
-    const effRange = (o: any): number => ud(o).dofFocusRange ?? 0
-    return {
-      model: clone,
-      eyes,
-      points: pts,
-      startPoint: start,
-      glbCam,
-      focusNode: works,
-      dof: {
-        has: hasDofParams,
-        bokeh: pts.map(effBokeh),
-        range: pts.map(effRange),
-        startBokeh: effBokeh(start),
-        startRange: effRange(start),
-        worksBokeh: effBokeh(works),
-        worksRange: effRange(works),
-      },
-    }
-  }, [scene])
+
+      headPivotGroup.add(figureClone)
+      ;(manNode || clone).add(headPivotGroup)
+
+      const pts = POINTS.map((n) => pmap[n] || null)
+      // 作品区锚点：优先 focus-works（旧 glb）；缺省（intro3d 统一命名不导）则复用末时间轴节点 focus-M。
+      const works = focusNode || pts[pts.length - 1] || null
+      // 首页锚点：focus-start / focus-0；都没有则回退首个时间轴节点。
+      const start = startPoint || pts[0] || null
+      // 逐锚点景深参数（intro3d 导出写入 userData/extras）：dofBokeh 虚化强度、dofFocusRange 清晰范围、
+      // dofEnabled 开关（关→有效 bokeh 记 0）。has=false（老 glb 无这些字段）→ Post2 走原全局帧混合，行为不变。
+      const ud = (o: any): any => o?.userData ?? {}
+      const hasDofParams = [...pts, start, works].some((o) => ud(o).dofBokeh !== undefined)
+      const effBokeh = (o: any): number => (ud(o).dofEnabled === false ? 0 : (ud(o).dofBokeh ?? 0))
+      const effRange = (o: any): number => ud(o).dofFocusRange ?? 0
+      return {
+        model: clone,
+        eyes,
+        headPivot: headPivotGroup,
+        headRestPos: manNode || clone,
+        figureNode: figureClone,
+        points: pts,
+        startPoint: start,
+        glbCam,
+        focusNode: works,
+        dof: {
+          has: hasDofParams,
+          bokeh: pts.map(effBokeh),
+          range: pts.map(effRange),
+          startBokeh: effBokeh(start),
+          startRange: effRange(start),
+          worksBokeh: effBokeh(works),
+          worksRange: effRange(works),
+        },
+      }
+    }, [scene, figureScene, eyeShaderUniforms])
 
   // 相机动画总帧数：从 CameraAction clip 读（回退到最长 clip / 默认履历+入场+横移），不写死。
   // 作品区帧段 = [RESUME_FRAMES, totalFrames]，长度随 glb 而定（当前 me.glb 为 100 帧）。
@@ -251,20 +496,71 @@ function Man2({
   // 不切换激活相机（避免后处理 CoC 缓存旧相机 near/far 导致整体糊）。
   // 改为每帧把 glb 相机的世界变换 + fov 拷到默认相机上。
 
-  // window 级鼠标输入（smouse 为缓动后的值）
-  const mouse = useRef({ x: 0, y: 0 })
+  // Throttled pointer/touch input: event handlers only store latest NDC + timestamp
+  const pointer = useRef({
+    x: 0,
+    y: 0,
+    active: false,
+    lastMoveAt: 0,
+    lastCommittedX: 0,
+    lastCommittedY: 0,
+  })
   const smouse = useRef({ x: 0, y: 0 })
+  const tabHidden = useRef(typeof document !== 'undefined' ? document.hidden : false)
+  const reducedMotion = useRef(
+    typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+  )
+
   useEffect(() => {
-    const onMove = (e: MouseEvent) => {
-      mouse.current.x = (e.clientX / window.innerWidth) * 2 - 1
-      mouse.current.y = -((e.clientY / window.innerHeight) * 2 - 1)
+    const updatePointer = (clientX: number, clientY: number) => {
+      const nx = (clientX / Math.max(1, window.innerWidth)) * 2 - 1
+      const ny = -((clientY / Math.max(1, window.innerHeight)) * 2 - 1)
+      const p = pointer.current
+      p.x = THREE.MathUtils.clamp(nx, -1, 1)
+      p.y = THREE.MathUtils.clamp(ny, -1, 1)
+      p.active = true
+      if (Math.hypot(p.x - p.lastCommittedX, p.y - p.lastCommittedY) >= EYE_CFG.deadZone) {
+        p.lastCommittedX = p.x
+        p.lastCommittedY = p.y
+        p.lastMoveAt = performance.now() * 0.001
+      }
     }
-    window.addEventListener('mousemove', onMove)
-    return () => window.removeEventListener('mousemove', onMove)
+    const onPointerMove = (e: PointerEvent) => updatePointer(e.clientX, e.clientY)
+    const onPointerDown = (e: PointerEvent) => updatePointer(e.clientX, e.clientY)
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length > 0) updatePointer(e.touches[0].clientX, e.touches[0].clientY)
+    }
+    const onPointerLeave = () => {
+      pointer.current.active = false
+    }
+    const onVisibilityChange = () => {
+      tabHidden.current = document.hidden
+    }
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    const onMotionChange = (e: MediaQueryListEvent) => {
+      reducedMotion.current = e.matches
+    }
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true })
+    window.addEventListener('pointerdown', onPointerDown, { passive: true })
+    window.addEventListener('touchmove', onTouchMove, { passive: true })
+    document.addEventListener('pointerleave', onPointerLeave)
+    window.addEventListener('blur', onPointerLeave)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    mq?.addEventListener?.('change', onMotionChange)
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('touchmove', onTouchMove)
+      document.removeEventListener('pointerleave', onPointerLeave)
+      window.removeEventListener('blur', onPointerLeave)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      mq?.removeEventListener?.('change', onMotionChange)
+    }
   }, [])
 
-  // 移动端 / 触屏（无鼠标可跟随）：关闭眼睛跟随，眼睛保持默认朝向。
-  // 判定 = 触屏指针 或 窄视口（≤640px，与移动端样式断点一致）。
+  // 移动端 / 触屏判定（仅用于相机布局拉远与时间轴偏移；眼睛与头部现在同样支持触屏跟随）
   const isMobile = useRef(
     typeof window !== 'undefined' &&
       (window.matchMedia?.('(pointer: coarse)').matches === true ||
@@ -276,7 +572,7 @@ function Man2({
   // 作品区画廊 DOM 元素（决定作品入场 / 横移阶段的帧）
   const galleryEl = useRef<any>(null)
 
-  // 复用对象，避免每帧分配
+  // Pre-allocated animation state & scratch math objects (zero allocations in useFrame)
   const frameSmooth = useRef(0)
   const posA = useRef(new THREE.Vector3())
   const posB = useRef(new THREE.Vector3())
@@ -285,6 +581,36 @@ function Man2({
   const tmpQuat = useRef(new THREE.Quaternion())
   const desiredQuat = useRef(new THREE.Quaternion())
   const tmpVec = useRef(new THREE.Vector3())
+  const gazeTargetWorld = useRef(new THREE.Vector3())
+  const gazeTargetLocal = useRef(new THREE.Vector3())
+  const headOriginWorld = useRef(new THREE.Vector3())
+  const headFwdWorld = useRef(new THREE.Vector3())
+  const headRightWorld = useRef(new THREE.Vector3())
+  const headUpWorld = useRef(new THREE.Vector3())
+  const headQuat = useRef(new THREE.Quaternion())
+  const headTargetQuat = useRef(new THREE.Quaternion())
+  const eyeQuatL = useRef(new THREE.Quaternion())
+  const eyeQuatR = useRef(new THREE.Quaternion())
+  const eyeDirTmp = useRef(new THREE.Vector3())
+  const eyeFwdRef = useRef(new THREE.Vector3(0, 0, 1))
+  const eyeState = useRef({
+    elapsed: 0,
+    prevTargetYaw: 0,
+    prevTargetPitch: 0,
+    saccadeYaw: 0,
+    saccadePitch: 0,
+    nextSaccadeAt: 1.1,
+    blinkTimer: 0,
+    blinkActive: false,
+    nextBlinkAt: 3.2,
+    pendingDoubleBlink: false,
+    lastJumpBlinkAt: -10,
+    curYawL: 0,
+    curPitchL: 0,
+    curYawR: 0,
+    curPitchR: 0,
+    pupilScale: 1,
+  })
 
   // 拷贝 glb 相机世界变换用
   const camPos = useRef(new THREE.Vector3())
@@ -293,7 +619,9 @@ function Man2({
   const paraEuler = useRef(new THREE.Euler(0, 0, 0, 'YXZ'))
   const paraQuat = useRef(new THREE.Quaternion())
 
-  useFrame((_, dt) => {
+  useFrame((_, rawDt) => {
+    if (tabHidden.current) return
+    const dt = Math.min(rawDt, 0.05)
     const a = 1 - Math.pow(cam.damping, dt)
 
     // 1) 由履历锚点（文档坐标）算连续索引 s：
@@ -425,10 +753,14 @@ function Man2({
     if (glbCam && camera.isPerspectiveCamera) {
       glbCam.updateWorldMatrix(true, false)
       glbCam.matrixWorld.decompose(camPos.current, camQuat.current, camScl.current)
-      // 鼠标缓动：无限趋近目标值
-      const me = 1 - Math.pow(cam.parallaxEase, dt)
-      smouse.current.x += (mouse.current.x - smouse.current.x) * me
-      smouse.current.y += (mouse.current.y - smouse.current.y) * me
+      // 鼠标缓动：无限趋近目标值（空闲或离窗时平滑回中）
+      const nowS = performance.now() * 0.001
+      const isPtrIdle = !pointer.current.active || nowS - pointer.current.lastMoveAt > EYE_CFG.idleTimeout
+      const tgtPx = isPtrIdle ? 0 : pointer.current.lastCommittedX
+      const tgtPy = isPtrIdle ? 0 : pointer.current.lastCommittedY
+      const me = 1 - Math.exp(-EYE_CFG.headSpeed * dt)
+      smouse.current.x += (tgtPx - smouse.current.x) * me
+      smouse.current.y += (tgtPy - smouse.current.y) * me
       const ax = THREE.MathUtils.degToRad(cam.parallax)
       paraEuler.current.set(-smouse.current.y * ax, -smouse.current.x * ax, 0)
       paraQuat.current.setFromEuler(paraEuler.current)
@@ -458,36 +790,198 @@ function Man2({
       }
     }
 
-    // 4) 眼睛跟随（用当前激活相机做屏幕投影）；移动端 / 触屏则跳过
-    if (!eye.enabled || eyes.length === 0 || isMobile.current) return
-    const sx = eye.invertX ? -1 : 1
-    const sy = eye.invertY ? -1 : 1
+    // 4) Unified 3D gaze target + head/eye coordination + saccades + blinking
+    if (!EYE_CFG.enabled) return
 
-    let ax = 0
-    let ay = 0
-    for (const e of eyes) {
-      e.obj.getWorldPosition(tmpVec.current).project(camera)
-      ax += tmpVec.current.x
-      ay += tmpVec.current.y
+    const st = eyeState.current
+    st.elapsed += dt
+    const nowSec = performance.now() * 0.001
+    const isReduced = reducedMotion.current
+    const isIdle = !pointer.current.active || nowSec - pointer.current.lastMoveAt > EYE_CFG.idleTimeout
+
+    // Effective pointer NDC with soft dead zone, idle return-to-center, and gentle wander
+    let targetNdcX = isIdle ? 0 : pointer.current.lastCommittedX
+    let targetNdcY = isIdle ? 0 : pointer.current.lastCommittedY
+    if (isIdle && !isReduced) {
+      const wanderScale = EYE_CFG.idleWanderDeg / EYE_CFG.maxYaw
+      targetNdcX += (Math.sin(st.elapsed * 0.7) * 0.6 + Math.sin(st.elapsed * 1.13 + 1.2) * 0.4) * wanderScale
+      targetNdcY += (Math.cos(st.elapsed * 0.55 + 0.4) * 0.6 + Math.sin(st.elapsed * 0.91) * 0.4) * wanderScale * 0.6
     }
-    ax /= eyes.length
-    ay /= eyes.length
 
-    const mx = mouse.current.x - ax
-    const my = mouse.current.y - ay
-    const yawBase = sx * mx * THREE.MathUtils.degToRad(eye.maxYaw) * eye.gain
-    const pitch = sy * -my * THREE.MathUtils.degToRad(eye.maxPitch) * eye.gain
+    // Quick ocular micro-saccades (0.5–1.5° every 0.5–2 s)
+    if (!isReduced) {
+      if (st.elapsed >= st.nextSaccadeAt) {
+        const amp = EYE_CFG.saccadeAmount * (isIdle ? 1.0 : 0.65)
+        st.saccadeYaw = (Math.random() * 2 - 1) * amp
+        st.saccadePitch = (Math.random() * 2 - 1) * amp * 0.6
+        st.nextSaccadeAt =
+          st.elapsed +
+          EYE_CFG.saccadeMinInterval +
+          Math.random() * (EYE_CFG.saccadeMaxInterval - EYE_CFG.saccadeMinInterval)
+      }
+    } else {
+      st.saccadeYaw = 0
+      st.saccadePitch = 0
+    }
 
-    const dist = Math.hypot(mx, my)
-    const convWeight = THREE.MathUtils.clamp(1 - dist / eye.crossRadius, 0, 1)
-    const convRad = THREE.MathUtils.degToRad(eye.crossEye) * convWeight
+    // Build ONE shared 3D gaze target point in front of the resting head frame (depth ≈ targetDepth)
+    headRestPos.updateWorldMatrix(true, false)
+    headOriginWorld.current.copy(FIGURE_FACE_CENTER)
+    headRestPos.localToWorld(headOriginWorld.current)
 
+    // Transform resting head axes (+Z forward, +X right, +Y up) into world space
+    headFwdWorld.current.set(0, 0, 1).transformDirection(headRestPos.matrixWorld).normalize()
+    headRightWorld.current.set(1, 0, 0).transformDirection(headRestPos.matrixWorld).normalize()
+    headUpWorld.current.set(0, 1, 0).transformDirection(headRestPos.matrixWorld).normalize()
+
+    const saccadeOffX = Math.tan(THREE.MathUtils.degToRad(st.saccadeYaw)) * EYE_CFG.targetDepth
+    const saccadeOffY = Math.tan(THREE.MathUtils.degToRad(st.saccadePitch)) * EYE_CFG.targetDepth
+
+    gazeTargetWorld.current
+      .copy(headOriginWorld.current)
+      .addScaledVector(headFwdWorld.current, EYE_CFG.targetDepth)
+      .addScaledVector(headRightWorld.current, targetNdcX * EYE_CFG.targetRangeX + saccadeOffX)
+      .addScaledVector(headUpWorld.current, targetNdcY * EYE_CFG.targetRangeY + saccadeOffY)
+
+    // Desired total gaze angles in resting head space (used for head share & gaze-jump blink)
+    headRestPos.worldToLocal(gazeTargetLocal.current.copy(gazeTargetWorld.current)).sub(FIGURE_FACE_CENTER)
+    const totalYawRad = Math.atan2(gazeTargetLocal.current.x, Math.max(0.1, gazeTargetLocal.current.z))
+    const totalPitchRad = Math.atan2(
+      gazeTargetLocal.current.y,
+      Math.max(0.1, Math.hypot(gazeTargetLocal.current.x, gazeTargetLocal.current.z))
+    )
+
+    // Trigger a brief natural blink on sudden large gaze jumps
+    const jumpDeg = Math.hypot(
+      THREE.MathUtils.radToDeg(totalYawRad) - st.prevTargetYaw,
+      THREE.MathUtils.radToDeg(totalPitchRad) - st.prevTargetPitch
+    )
+    st.prevTargetYaw = THREE.MathUtils.radToDeg(totalYawRad)
+    st.prevTargetPitch = THREE.MathUtils.radToDeg(totalPitchRad)
+    if (!st.blinkActive && jumpDeg > EYE_CFG.jumpBlinkDeg && st.elapsed - st.lastJumpBlinkAt > EYE_CFG.jumpBlinkCooldown) {
+      st.blinkActive = true
+      st.blinkTimer = 0
+      st.lastJumpBlinkAt = st.elapsed
+    }
+
+    // Random blink timer + occasional double-blink
+    if (!st.blinkActive && st.elapsed >= st.nextBlinkAt) {
+      st.blinkActive = true
+      st.blinkTimer = 0
+      st.pendingDoubleBlink = Math.random() < EYE_CFG.doubleBlinkChance
+      st.nextBlinkAt =
+        st.elapsed +
+        EYE_CFG.blinkMinInterval +
+        Math.random() * (EYE_CFG.blinkMaxInterval - EYE_CFG.blinkMinInterval)
+    }
+    let blinkAmount = 0
+    if (st.blinkActive) {
+      st.blinkTimer += dt
+      const tNorm = st.blinkTimer / EYE_CFG.blinkDuration
+      if (tNorm >= 1) {
+        st.blinkActive = false
+        st.blinkTimer = 0
+        if (st.pendingDoubleBlink) {
+          st.pendingDoubleBlink = false
+          st.nextBlinkAt = st.elapsed + 0.14
+        }
+      } else {
+        blinkAmount = evalBlinkCurve(tNorm)
+      }
+    }
+
+    // Head follows slowly (~35% share); suppressed under prefers-reduced-motion
+    const headShareEff = isReduced ? 0 : EYE_CFG.headShare
+    const maxHeadYawRad = THREE.MathUtils.degToRad(EYE_CFG.headMaxYaw)
+    const maxHeadPitchRad = THREE.MathUtils.degToRad(EYE_CFG.headMaxPitch)
+    const targetHeadYaw = THREE.MathUtils.clamp(totalYawRad * headShareEff, -maxHeadYawRad, maxHeadYawRad)
+    const targetHeadPitch = THREE.MathUtils.clamp(-totalPitchRad * headShareEff, -maxHeadPitchRad, maxHeadPitchRad)
+    tmpEuler.current.set(targetHeadPitch, targetHeadYaw, 0)
+    headTargetQuat.current.setFromEuler(tmpEuler.current)
+    const headAlpha = 1 - Math.exp(-(isReduced ? 2.5 : EYE_CFG.headSpeed) * dt)
+    headQuat.current.slerp(headTargetQuat.current, headAlpha)
+    headPivot.quaternion.copy(headQuat.current)
+    headPivot.updateWorldMatrix(true, false)
+
+    // Eyes aim at the SAME shared 3D target in head-local space (no double-application)
+    const maxEyeYawRad = THREE.MathUtils.degToRad(EYE_CFG.maxYaw)
+    const maxEyePitchRad = THREE.MathUtils.degToRad(EYE_CFG.maxPitch)
+    const eyeAlpha = 1 - Math.exp(-(isReduced ? 7.0 : EYE_CFG.eyeSpeed) * dt)
+
+    if (eyes.length === 0) {
+      figureNode.worldToLocal(gazeTargetLocal.current.copy(gazeTargetWorld.current))
+
+      // Left eye spherical yaw/pitch from its own anatomical pivot
+      eyeDirTmp.current.copy(gazeTargetLocal.current).sub(FIGURE_EYE_PIVOTS[0])
+      const rawYawL = THREE.MathUtils.clamp(
+        Math.atan2(eyeDirTmp.current.x, Math.max(0.05, eyeDirTmp.current.z)),
+        -maxEyeYawRad,
+        maxEyeYawRad
+      )
+      const rawPitchL = THREE.MathUtils.clamp(
+        Math.atan2(eyeDirTmp.current.y, Math.max(0.05, Math.hypot(eyeDirTmp.current.x, eyeDirTmp.current.z))),
+        -maxEyePitchRad,
+        maxEyePitchRad
+      )
+
+      // Right eye spherical yaw/pitch from its own anatomical pivot
+      eyeDirTmp.current.copy(gazeTargetLocal.current).sub(FIGURE_EYE_PIVOTS[1])
+      const rawYawR = THREE.MathUtils.clamp(
+        Math.atan2(eyeDirTmp.current.x, Math.max(0.05, eyeDirTmp.current.z)),
+        -maxEyeYawRad,
+        maxEyeYawRad
+      )
+      const rawPitchR = THREE.MathUtils.clamp(
+        Math.atan2(eyeDirTmp.current.y, Math.max(0.05, Math.hypot(eyeDirTmp.current.x, eyeDirTmp.current.z))),
+        -maxEyePitchRad,
+        maxEyePitchRad
+      )
+
+      // Smooth via quaternion slerp so eye orientation never snaps or uses Euler shortcuts
+      tmpEuler.current.set(-rawPitchL, rawYawL, 0)
+      desiredQuat.current.setFromEuler(tmpEuler.current)
+      eyeQuatL.current.slerp(desiredQuat.current, eyeAlpha)
+      eyeShaderUniforms.uEyeDirL.value.copy(eyeFwdRef.current).applyQuaternion(eyeQuatL.current).normalize()
+
+      tmpEuler.current.set(-rawPitchR, rawYawR, 0)
+      desiredQuat.current.setFromEuler(tmpEuler.current)
+      eyeQuatR.current.slerp(desiredQuat.current, eyeAlpha)
+      eyeShaderUniforms.uEyeDirR.value.copy(eyeFwdRef.current).applyQuaternion(eyeQuatR.current).normalize()
+
+      st.curPitchL += (rawPitchL - st.curPitchL) * eyeAlpha
+      st.curPitchR += (rawPitchR - st.curPitchR) * eyeAlpha
+      const avgPitchNorm = THREE.MathUtils.clamp(((st.curPitchL + st.curPitchR) * 0.5) / maxEyePitchRad, -1, 1)
+
+      eyeShaderUniforms.uBlink.value = blinkAmount
+      eyeShaderUniforms.uLidPitch.value = avgPitchNorm * EYE_CFG.lidPitchFollow
+      // Subtle organic pupil constriction when focused near center, wider at periphery/idle
+      const gazeEccentricity = Math.min(1, Math.hypot(targetNdcX, targetNdcY))
+      const targetPupil = 0.96 + gazeEccentricity * 0.06 + Math.sin(st.elapsed * 1.4) * 0.015
+      st.pupilScale += (targetPupil - st.pupilScale) * (1 - Math.exp(-3.0 * dt))
+      eyeShaderUniforms.uPupilScale.value = st.pupilScale
+      return
+    }
+
+    // Legacy separate-mesh eyeball fallback (same single 3D target, clamping & exp damping)
     for (const e of eyes) {
-      const yaw = yawBase - e.sx * convRad
+      if (!e.obj.parent) continue
+      e.obj.parent.updateWorldMatrix(true, false)
+      e.obj.parent.worldToLocal(gazeTargetLocal.current.copy(gazeTargetWorld.current))
+      eyeDirTmp.current.copy(gazeTargetLocal.current).sub(e.obj.position)
+      const yaw = THREE.MathUtils.clamp(
+        Math.atan2(eyeDirTmp.current.x, Math.max(0.05, eyeDirTmp.current.z)),
+        -maxEyeYawRad,
+        maxEyeYawRad
+      )
+      const pitch = THREE.MathUtils.clamp(
+        -Math.atan2(eyeDirTmp.current.y, Math.max(0.05, Math.hypot(eyeDirTmp.current.x, eyeDirTmp.current.z))),
+        -maxEyePitchRad,
+        maxEyePitchRad
+      )
       tmpEuler.current.set(pitch, yaw, 0)
       tmpQuat.current.setFromEuler(tmpEuler.current)
       desiredQuat.current.copy(tmpQuat.current).multiply(e.base)
-      e.obj.quaternion.slerp(desiredQuat.current, eye.smooth)
+      e.obj.quaternion.slerp(desiredQuat.current, eyeAlpha)
     }
   })
 

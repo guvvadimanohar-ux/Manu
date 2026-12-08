@@ -3,7 +3,7 @@ import { motion, AnimatePresence, useScroll, useTransform } from 'framer-motion'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeRaw from 'rehype-raw'
-import { WORKS, SECTION_COVERS, type WorkListItem, type WorkSection, type WorksLang } from '../data/works'
+import { WORKS, SECTION_COVERS, type WorkListItem, type WorkSection, type WorksData } from '../data/works'
 import { getWorkDoc } from '../data/workDocs'
 
 const EASE = [0.22, 1, 0.36, 1]
@@ -38,7 +38,7 @@ function SectionCard({
   onOpen,
 }: {
   section: WorkSection
-  data: WorksLang
+  data: WorksData
   onOpen: (item: WorkListItem) => void
 }) {
   const [coverError, setCoverError] = useState(false)
@@ -71,7 +71,7 @@ function SectionWorks({
   onOpen,
 }: {
   section: WorkSection
-  data: WorksLang
+  data: WorksData
   onOpen: (item: WorkListItem) => void
 }) {
   return (
@@ -119,13 +119,18 @@ function WorkDetail({
   onClose,
 }: {
   item: WorkListItem
-  data: WorksLang
+  data: WorksData
   onClose: () => void
 }) {
   const [bannerError, setBannerError] = useState(false)
   const doc = getWorkDoc(item.slug)
   const title = (doc && doc.title) || item.name
-  const banner = doc && doc.banner
+  const rawBanner = doc && doc.banner
+  const banner = rawBanner
+    ? rawBanner.startsWith('/')
+      ? `${import.meta.env.BASE_URL}${rawBanner.slice(1)}`
+      : rawBanner
+    : undefined
   // 有 md 详情时展示完整信息；无 md 时详情页只保留标题 + 统一占位文案
   const link = doc ? doc.link || item.link : null
   const tags = doc ? doc.tags || item.tags : null
@@ -213,8 +218,8 @@ function WorkDetail({
   )
 }
 
-export default function Works({ lang, innerRef }: { lang: 'en' | 'zh'; innerRef: Ref<HTMLElement> }) {
-  const data = WORKS[lang]
+export default function Works({ innerRef }: { innerRef: Ref<HTMLElement> }) {
+  const data = WORKS
   const sections = data.sections
   const count = sections.length
 
@@ -242,7 +247,7 @@ export default function Works({ lang, innerRef }: { lang: 'en' | 'zh'; innerRef:
       ro.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [count, lang])
+  }, [count])
 
   // px 数值插值（比 vw 字符串更顺）；竖滚行程与横移 1:1
   const x = useTransform(scrollYProgress, [0, 1], [0, -scrollRange])
@@ -263,7 +268,7 @@ export default function Works({ lang, innerRef }: { lang: 'en' | 'zh'; innerRef:
   }, [active])
 
   return (
-    <section className="works" lang={lang} ref={innerRef}>
+    <section className="works" ref={innerRef}>
       <div
         className="wk-gallery"
         ref={galleryRef}

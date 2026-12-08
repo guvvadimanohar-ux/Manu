@@ -1,0 +1,66 @@
+{
+  "name": "Guvvadi Manohar",
+  "nickname": "Manu",
+  "location": "Hyderabad, Telangana, India",
+  "experienceLevel": "Entry-level / Fresher (2026 B.Tech graduate)",
+  "education": {
+    "degree": "B.Tech in Computer Science and Engineering",
+    "institution": "SVS Group of Institutions",
+    "years": "2022–2026",
+    "cgpa": "7.84"
+  },
+  "jobTarget": "Entry-level Generative AI, Data Science, AI/ML and related roles",
+  "skills": [
+    "Python",
+    "C",
+    "SQL",
+    "HTML/CSS",
+    "Node.js",
+    "REST APIs",
+    "LLM API integration",
+    "MySQL",
+    "SQLite",
+    "MongoDB",
+    "Qdrant",
+    "Git",
+    "Power BI",
+    "Tableau",
+    "RAG",
+    "Prompt engineering"
+  ],
+  "projects": [
+    {
+      "name": "Smart Campus Buddy",
+      "period": "Dec 2025 – May 2026",
+      "description": "Centralized campus platform built with Node.js, Express, and MongoDB.",
+      "github": "https://github.com/guvvadimanohar-ux/smart-campus-buddy",
+      "liveDemo": "https://smartcampus-buddy.vercel.app/"
+    },
+    {
+      "name": "Hisab AI",
+      "period": "Sep – Oct 2026",
+      "description": "AI-powered finance app for kirana (small retail) shops.",
+      "github": "https://github.com/guvvadimanohar-ux/hisab",
+      "liveDemo": "https://hisab-2rmh.onrender.com"
+    }
+  ],
+  "internship": {
+    "role": "Data Analyst Intern (AI)",
+    "company": "Kulture Hire",
+    "location": "Hyderabad",
+    "period": "Jul – Aug 2026",
+    "summary": "Worked on survey research, MySQL, and Excel/Power BI dashboards."
+  },
+  "certifications": [
+    "Python for Everybody (Coursera)",
+    "SQL Intermediate (HackerRank)",
+    "Introduction to Generative AI (Google Cloud)",
+    "AI Fundamentals (IBM SkillsBuild)"
+  ],
+  "contact": {
+    "email": "guvvadimanohar@gmail.com",
+    "linkedin": "https://www.linkedin.com/in/manoharguvvadi2528/",
+    "github": "https://github.com/guvvadimanohar-ux",
+    "phone": "+91 9652476905"
+  }
+}

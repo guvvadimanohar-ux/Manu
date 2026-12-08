@@ -1,27 +1,30 @@
 import { motion } from 'framer-motion'
-import { ZooopLogo } from './ZooopLogo'
 import { SOCIAL_ICONS } from './SocialIcons'
 import { FOCUS_POINTS } from '../data/focusPoints'
 
 const SOCIAL_LINKS = [
   {
-    id: 'douyin',
-    label: '抖音',
-    href: 'https://www.douyin.com/user/MS4wLjABAAAAlmQDgHf0NlbsjrfWENm8LyrIikxSRRq7mzlzQSIStQJkV7Ju52B6A55zw5TUDU5d',
+    id: 'github',
+    label: 'GitHub',
+    href: 'https://github.com/guvvadimanohar-ux',
   },
   {
-    id: 'bilibili',
-    label: 'B站',
-    href: 'https://space.bilibili.com/275344092?spm_id_from=333.937.0.0',
+    id: 'linkedin',
+    label: 'LinkedIn',
+    href: 'https://www.linkedin.com/in/manoharguvvadi2528/',
   },
   {
-    id: 'xiaohongshu',
-    label: '小红书',
-    href: 'https://www.xiaohongshu.com/user/profile/5ceba8c8000000000502fd69',
+    id: 'email',
+    label: 'Email',
+    href: 'mailto:guvvadimanohar@gmail.com',
+  },
+  {
+    id: 'phone',
+    label: 'Phone',
+    href: 'tel:+919652476905',
   },
 ]
 
-// 履历数据（双语）。英文为译稿，可按需润色。
 interface ResumeGroup {
   heading?: string
   logo?: string
@@ -31,6 +34,7 @@ interface ResumeGroup {
   items?: string[]
   links?: { id: string; label: string; href: string }[]
 }
+
 interface ResumeEntry {
   period: string
   place: string
@@ -39,111 +43,72 @@ interface ResumeEntry {
   points?: string[]
   groups?: ResumeGroup[]
 }
-const RESUME: Record<'en' | 'zh', { title: string; entries: ResumeEntry[] }> = {
-  en: {
-    title: 'Résumé',
-    entries: [
-      {
-        period: '2013 – 2017',
-        place: 'Sun Yat-sen University',
-        role: 'B.S. in Software Engineering',
-      },
-      {
-        period: '2017 – 2020',
-        place: 'HOTSAR Studio · Shanghai',
-        role: 'Co-founder',
-        logo: { src: `${import.meta.env.BASE_URL}images/hotsar.jpg`, alt: 'HOTSAR' },
-        points: [
-          'Co-founder · team of 20+',
-          'Clients: Alibaba brands, Tencent, NetEase, DiDi, China Resources, McDonald’s…',
-          'Work: development / creative direction / animation / team management',
-        ],
-      },
-      {
-        period: '2020 – 2025',
-        place: 'Bad Printer Studio · Shenzhen',
-        role: 'Founder',
-        logo: { src: `${import.meta.env.BASE_URL}images/bp.png`, alt: 'Bad Printer Studio' },
-        points: [
-          'Founder · team of 14',
-          'Clients: Honor of Kings / Trip.com / ByteDance / Kuaishou / VIVO / Tecno / Xiaomi / IM Motors…',
-          'Work: team management / creative direction / animation / development',
-        ],
-      },
-      {
-        period: '2025 – Now',
-        place: 'Content Creator',
-        groups: [
-          {
-            heading: '小郑还挺忙',
-            logoImg: `${import.meta.env.BASE_URL}images/buzyzheng.png`,
-            sub: 'tech-DIY creator',
-            items: ['120K on Douyin · 87K on Bilibili · 23K on Xiaohongshu'],
-            links: SOCIAL_LINKS,
-          },
-        ],
-      },
-      {
-        period: '2026 – Now',
-        place: 'Indie Developer',
-        groups: [{ logo: 'zooop', sub: 'AI creation platform', link: 'https://zooop.ai/' }],
-      },
-    ],
-  },
-  zh: {
-    title: 'Résumé',
-    entries: [
-      {
-        period: '2013 – 2017',
-        place: '中山大学',
-        role: '软件工程 · 本科',
-      },
-      {
-        period: '2017 – 2020',
-        place: 'HOTSAR 工作室 · 上海',
-        role: '联合创始人',
-        logo: { src: `${import.meta.env.BASE_URL}images/hotsar.jpg`, alt: 'HOTSAR' },
-        points: [
-          '联合创始人，团队人数 20+',
-          '服务客户：阿里系品牌、腾讯、网易、滴滴、华润、麦当劳…',
-          '负责：技术开发 / 创意策划 / 动画制作 / 团队管理',
-        ],
-      },
-      {
-        period: '2020 – 2025',
-        place: '坏打印机工作室 · 深圳',
-        role: '创始人',
-        logo: { src: `${import.meta.env.BASE_URL}images/bp.png`, alt: '坏打印机工作室' },
-        points: [
-          '创始人，团队人数 14',
-          '服务客户：王者荣耀 / 携程 / 字节 / 快手 / VIVO / 传音 / 小米…',
-          '负责：团队管理 / 创意策划 / 动画制作 / 技术开发',
-        ],
-      },
-      {
-        period: '2025 – 至今',
-        place: '自媒体博主',
-        groups: [
-          {
-            heading: '小郑还挺忙',
-            logoImg: `${import.meta.env.BASE_URL}images/buzyzheng.png`,
-            sub: '科技 DIY 博主',
-            items: ['抖音 12 万 · B站 8.7 万 · 小红书 2.3 万 关注'],
-            links: SOCIAL_LINKS,
-          },
-        ],
-      },
-      {
-        period: '2026 – 至今',
-        place: '独立开发',
-        groups: [{ logo: 'zooop', sub: 'AI 创作平台', link: 'https://zooop.ai/' }],
-      },
-    ],
-  },
+
+const RESUME: { title: string; entries: ResumeEntry[] } = {
+  title: 'Experience & Education',
+  entries: [
+    {
+      period: '2022 – 2026',
+      place: 'SVS Group Of Institutions · Telangana',
+      role: 'B.Tech in Computer Science and Engineering · CGPA: 7.84',
+      points: [
+        'Coursework & Fundamentals: Python, OOP, DBMS, and Computer Networking',
+        'Academic & Campus Skills: Technical Communication and Problem-Solving',
+      ],
+    },
+    {
+      period: 'July 2026 – August 2026',
+      place: 'Kulture Hire · Hyderabad',
+      role: 'Data Analyst Intern (AI)',
+      points: [
+        'Conducted end-to-end research on Gen Z workplace expectations, from problem statement documentation to final presentation, addressing the gap between employer practices and employee expectations',
+        'Designed and deployed surveys using Google Forms to collect primary data on career aspirations across Gen Z respondents',
+        'Performed data cleaning, standardization, and exploratory data analysis to prepare raw survey data for analysis',
+        'Wrote SQL queries in MySQL to extract insights on workplace trends and preferences from structured datasets',
+        'Built executive dashboards in Excel and Power BI to visualize key findings and deliver actionable recommendations for improving Gen Z retention and engagement strategies',
+      ],
+    },
+    {
+      period: '2025 – 2026',
+      place: 'AI & Data Engineering Focus',
+      role: 'Generative AI · AI/ML · Data Science',
+      points: [
+        'Hands-on Python, SQL, EDA, and relational analytics across MySQL and SQLite',
+        'Working knowledge of Generative AI, LLMs, RAG, prompt engineering, LangGraph, Pydantic, Numpy, and Qdrant',
+        'Backend & BI tooling: Node.js, REST APIs, LLM API Integration, Power BI, Excel, Git, Linux',
+      ],
+    },
+    {
+      period: '2025 – 2026',
+      place: 'Certifications',
+      role: 'Verified Credentials',
+      points: [
+        'Python for Everybody – Coursera',
+        'SQL (Intermediate) – HackerRank',
+        'Introduction to Generative AI – Google Cloud',
+        'AI Fundamentals – IBM SkillsBuild',
+      ],
+    },
+    {
+      period: 'Connect',
+      place: 'Get In Touch',
+      role: 'Hyderabad, Telangana',
+      groups: [
+        {
+          heading: 'Contact Details',
+          sub: 'Open to GenAI, AI/ML & Data Science Roles',
+          items: [
+            'Phone: +91 9652476905',
+            'Email: guvvadimanohar@gmail.com',
+            'Location: Hyderabad, Telangana',
+          ],
+          links: SOCIAL_LINKS,
+        },
+      ],
+    },
+  ],
 }
 
-// 履历条目依次对应 glb 里的聚焦锚点（相机停靠点），顺序须与 entries 一致。
-// 名单是唯一真源，见 data/focusPoints.ts（Scene.tsx 也从那里取）。
 const POINT_ORDER = FOCUS_POINTS
 
 const EASE = [0.22, 1, 0.36, 1]
@@ -157,24 +122,13 @@ const itemV = {
 }
 
 function Group({ group }: { group: ResumeGroup }) {
-  const heading =
-    group.logo === 'zooop' ? (
-      <a
-        className="zooop-logo-link"
-        href={group.link}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="ZOOOP"
-      >
-        <ZooopLogo className="zooop-logo" animated />
-      </a>
-    ) : group.link ? (
-      <a className="about-link" href={group.link} target="_blank" rel="noopener noreferrer">
-        {group.heading}
-      </a>
-    ) : (
-      <span>{group.heading}</span>
-    )
+  const heading = group.link ? (
+    <a className="about-link" href={group.link} target="_blank" rel="noopener noreferrer">
+      {group.heading}
+    </a>
+  ) : (
+    <span>{group.heading}</span>
+  )
 
   return (
     <motion.div className="tl-group" variants={itemV}>
@@ -198,6 +152,7 @@ function Group({ group }: { group: ResumeGroup }) {
         <div className="tl-logos">
           {group.links.map((l) => {
             const Icon = SOCIAL_ICONS[l.id as keyof typeof SOCIAL_ICONS]
+            if (!Icon) return null
             return (
               <a
                 key={l.id}
@@ -229,10 +184,6 @@ function Entry({ entry, index }: { entry: ResumeEntry; index: number }) {
       viewport={{ once: true, margin: '-12% 0px -12% 0px' }}
     >
       <motion.span className="tl-dot" variants={itemV} aria-hidden="true" />
-      {/* tl-body 包住文字内容（点保持在外做时间轴标记）：移动端可给它加卡片衬底，
-          且它紧贴内容高度，不含 tl-entry 用于排布的大 padding。
-          用普通 div（非 motion）：framer 变体经 React context 穿透它，叶子元素仍是
-          tl-entry 的直接 stagger 子级，入场动画与包裹前完全一致。 */}
       <div className="tl-body">
         <motion.div className="tl-period" variants={itemV}>
           {entry.period}
@@ -263,10 +214,10 @@ function Entry({ entry, index }: { entry: ResumeEntry; index: number }) {
   )
 }
 
-export default function Resume({ lang }: { lang: 'en' | 'zh' }) {
-  const data = RESUME[lang]
+export default function Resume() {
+  const data = RESUME
   return (
-    <section className="resume" lang={lang}>
+    <section className="resume">
       <motion.h2
         className="resume-title"
         initial={{ opacity: 0, y: 20 }}

@@ -8,6 +8,12 @@
 .claude/
 deploy/
 
+# Environment & Backend dependencies
+.env
+.env.*
+!.env.example
+server/node_modules/
+
 # Blender 自动备份
 *.blend1
 *.blend2
