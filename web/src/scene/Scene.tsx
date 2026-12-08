@@ -69,6 +69,7 @@ function GradientBackground() {
 
 // 所有光源（HDRI 环境 + 半球 + 主/补方向光）
 function Lights() {
+  const isMobile = useThree((state) => state.size.width <= 640)
   const c = {
     envIntensity: 0.85,
     hemiIntensity: 1.15,
@@ -99,7 +100,7 @@ function Lights() {
         intensity={c.keyIntensity}
         color={c.keyColor}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={isMobile ? [1024, 1024] : [2048, 2048]}
       />
       <directionalLight position={c.fillPos} intensity={c.fillIntensity} color={c.fillColor} />
     </>
@@ -1054,6 +1055,7 @@ function Post2({
   dofBokehRef: MutableRefObject<number>
   dofRangeRef: MutableRefObject<number>
 }) {
+  const isMobile = useThree((state) => state.size.width <= 640)
   const post = {
     bloomIntensity: 0.6,
     bloomThreshold: 0.82,
@@ -1096,7 +1098,7 @@ function Post2({
           target={[0, 1.3, 0]}
           worldFocusRange={post.focusRange}
           bokehScale={post.focusBokeh}
-          height={480}
+          height={isMobile ? 320 : 480}
         />
       ) : null) as any}
       <Bloom
@@ -1105,7 +1107,7 @@ function Post2({
         luminanceThreshold={post.bloomThreshold}
         luminanceSmoothing={0.3}
       />
-      <SMAA />
+      {!isMobile && <SMAA />}
     </EffectComposer>
   )
 }

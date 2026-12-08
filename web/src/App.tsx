@@ -80,8 +80,18 @@ export default function App() {
   const cueOpacity = useTransform(scrollY, [0, 160], [1, 0])
   // 磨砂右轨：进入履历区后淡入（首屏不磨砂）
   const [vh, setVh] = useState(() => (typeof window !== 'undefined' ? window.innerHeight : 800))
+  const [isMobile, setIsMobile] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(pointer: coarse)').matches === true || window.innerWidth <= 640)
+  )
   useEffect(() => {
-    const onResize = () => setVh(window.innerHeight)
+    const onResize = () => {
+      setVh(window.innerHeight)
+      setIsMobile(
+        window.matchMedia?.('(pointer: coarse)').matches === true || window.innerWidth <= 640
+      )
+    }
     window.addEventListener('resize', onResize, { passive: true })
     return () => window.removeEventListener('resize', onResize)
   }, [])
@@ -98,7 +108,7 @@ export default function App() {
       <div className="scene-bg">
         <Canvas
           shadows={{ type: THREE.PCFShadowMap }}
-          dpr={[1, 1.5]}
+          dpr={isMobile ? 1 : [1, 1.5]}
           camera={{ position: [0, 5, 19], fov: 39, near: 0.1, far: 500 }}
           gl={{ antialias: false, stencil: false, depth: true, toneMapping: THREE.ACESFilmicToneMapping }}
         >

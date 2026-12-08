@@ -1132,13 +1132,67 @@ canvas {
    移动端适配（≤640px）——置于文件末尾，确保覆盖前面同优先级的基础规则
    ================================================================== */
 @media (max-width: 640px) {
+  .hero {
+    min-height: 100vh;
+    min-height: 100svh;
+    padding: 0 16px max(72px, calc(env(safe-area-inset-bottom) + 52px));
+  }
+
+  .about {
+    width: 100%;
+    padding: 0;
+  }
+
+  .about-title {
+    font-size: clamp(34px, 10vw, 48px);
+    line-height: 1.08;
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.5);
+  }
+
+  .about-body {
+    max-width: 35rem;
+    font-size: clamp(15px, 4vw, 17px);
+    line-height: 1.5;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65);
+  }
+
+  .scroll-cue {
+    margin-top: 20px;
+  }
+
+  .resume {
+    padding: 12vh 16px;
+  }
+
+  .resume-title,
+  .timeline {
+    width: 100%;
+    margin-right: 0;
+    margin-left: 0;
+  }
+
+  .timeline {
+    margin-top: 6vh;
+  }
+
+  .tl-entry {
+    padding-left: 26px;
+  }
+
+  .tl-body {
+    background: rgba(10, 13, 20, 0.76);
+    border: 1px solid rgba(244, 241, 234, 0.1);
+    border-radius: 16px;
+    padding: 18px 16px;
+  }
+
+  .tl-points li {
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
   /* 3) 时间轴文案可读性：每条履历文字落在一块圆角深色半透卡片（tl-body）上，
         与明亮杂乱的 3D 背景清晰分离；标题不在卡片内，单独加紧贴字缘的 1px 暗描边。 */
-  .tl-body {
-    background: rgba(10, 13, 20, 0.4);
-    border-radius: 16px;
-    padding: 20px 22px;
-  }
   .resume-title {
     text-shadow: 0 0 1px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.6);
   }
@@ -1169,6 +1223,7 @@ canvas {
     height: auto;
     border-left: none;
     border-top: 1px solid var(--line);
+    padding: 44px 24px 40px;
   }
   .wk-card:last-child {
     border-right: none;
@@ -1201,6 +1256,9 @@ canvas {
   /* 窄屏字号整体放大一档，作品文字更醒目 */
   .wk-card-title {
     font-size: clamp(27px, 7.4vw, 36px);
+  }
+  .wk-card-cover {
+    width: min(240px, 70vw);
   }
   .wk-line-name {
     font-size: 15.5px;
@@ -1577,12 +1635,13 @@ canvas {
 
 @media (max-width: 640px) {
   .ask-manu-root {
-    right: 14px;
-    bottom: 14px;
+    right: max(14px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
   }
 
   .ask-manu-panel {
-    inset: 12px;
+    inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     width: auto;
     height: auto;
     max-height: none;
