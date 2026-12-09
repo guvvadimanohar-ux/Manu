@@ -69,7 +69,11 @@ function GradientBackground() {
 
 // 所有光源（HDRI 环境 + 半球 + 主/补方向光）
 function Lights() {
-  const isMobile = useThree((state) => state.size.width <= 640)
+  const isMobile = useThree(
+    (state) =>
+      state.size.width <= 640 ||
+      (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true)
+  )
   const c = {
     envIntensity: 0.85,
     hemiIntensity: 1.15,
@@ -99,8 +103,8 @@ function Lights() {
         position={c.keyPos}
         intensity={c.keyIntensity}
         color={c.keyColor}
-        castShadow
-        shadow-mapSize={isMobile ? [1024, 1024] : [2048, 2048]}
+        castShadow={!isMobile}
+        shadow-mapSize={isMobile ? [512, 512] : [1024, 1024]}
       />
       <directionalLight position={c.fillPos} intensity={c.fillIntensity} color={c.fillColor} />
     </>
@@ -1055,11 +1059,15 @@ function Post2({
   dofBokehRef: MutableRefObject<number>
   dofRangeRef: MutableRefObject<number>
 }) {
-  const isMobile = useThree((state) => state.size.width <= 640)
+  const isMobile = useThree(
+    (state) =>
+      state.size.width <= 640 ||
+      (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true)
+  )
   const post = {
     bloomIntensity: 0.6,
     bloomThreshold: 0.82,
-    dof: true,
+    dof: !isMobile,
     startBokeh: 7.4,
     startRange: 2.0,
     focusBokeh: 11.0,
@@ -1098,7 +1106,7 @@ function Post2({
           target={[0, 1.3, 0]}
           worldFocusRange={post.focusRange}
           bokehScale={post.focusBokeh}
-          height={isMobile ? 320 : 480}
+          height={360}
         />
       ) : null) as any}
       <Bloom

@@ -107,8 +107,8 @@ export default function App() {
       {/* 固定的 3D 背景 */}
       <div className="scene-bg">
         <Canvas
-          shadows={{ type: THREE.PCFShadowMap }}
-          dpr={isMobile ? 1 : [1, 1.5]}
+          shadows={isMobile ? false : { type: THREE.PCFShadowMap }}
+          dpr={isMobile ? 1 : [1, 1.25]}
           camera={{ position: [0, 5, 19], fov: 39, near: 0.1, far: 500 }}
           gl={{ antialias: false, stencil: false, depth: true, toneMapping: THREE.ACESFilmicToneMapping }}
         >
@@ -149,7 +149,7 @@ export default function App() {
       </motion.div>
 
       {/* 全屏胶片噪点蒙层（multiply 混合） */}
-      <NoiseOverlay />
+      {!isMobile && <NoiseOverlay />}
 
       {/* 可滚动内容 */}
       <main className="content">
